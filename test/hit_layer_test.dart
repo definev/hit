@@ -12,6 +12,62 @@ Widget _box({double w = 40, double h = 40, Color color = Colors.blue}) {
 }
 
 void main() {
+  testWidgets('overflow hits survive keep-alive page restoration', (
+    tester,
+  ) async {
+    final controller = PageController();
+    addTearDown(controller.dispose);
+    var taps = 0;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: PageView(
+          controller: controller,
+          children: [
+            _KeepAlive(
+              child: HitScope(
+                child: Center(
+                  child: HitLayer(
+                    behavior: HitTestBehavior.deferToChild,
+                    hitChild: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () => taps++,
+                      child: const SizedBox(width: 48, height: 48),
+                    ),
+                    paintChild: const IgnorePointer(
+                      child: SizedBox(width: 24, height: 24),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(),
+            const SizedBox(),
+          ],
+        ),
+      ),
+    );
+
+    final RenderHitLayer layer = tester.renderObject(find.byType(HitLayer));
+    final position =
+        tester.getTopLeft(find.byType(HitLayer)) + const Offset(-10, 12);
+    await tester.tapAt(position);
+    expect(taps, 1);
+
+    for (var i = 0; i < 2; i++) {
+      controller.jumpToPage(2);
+      await tester.pumpAndSettle();
+      expect(find.byType(HitLayer), findsNothing);
+
+      controller.jumpToPage(0);
+      await tester.pumpAndSettle();
+      expect(tester.renderObject(find.byType(HitLayer)), same(layer));
+
+      await tester.tapAt(position);
+      expect(taps, i + 2);
+    }
+  });
+
   testWidgets('HitLayer translucent puts hitChild and paintChild on hit path', (
     tester,
   ) async {
@@ -177,4 +233,25 @@ void main() {
       const Size(24, 36),
     );
   });
+}
+
+class _KeepAlive extends StatefulWidget {
+  const _KeepAlive({required this.child});
+
+  final Widget child;
+
+  @override
+  State<_KeepAlive> createState() => _KeepAliveState();
+}
+
+class _KeepAliveState extends State<_KeepAlive>
+    with AutomaticKeepAliveClientMixin {
+  @override
+  bool get wantKeepAlive => true;
+
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    return widget.child;
+  }
 }

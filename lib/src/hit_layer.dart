@@ -324,7 +324,8 @@ class RenderHitLayer extends RenderBox
   void attach(covariant PipelineOwner owner) {
     super.attach(owner);
     attachHitDebugPaintListener();
-    // Registration waits until performLayout knows overflow.
+    // Kept-alive children can reattach without another layout.
+    _syncLinkRegistration();
   }
 
   @override
